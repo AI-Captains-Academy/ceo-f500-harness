@@ -14,9 +14,37 @@ The result is an AI system that behaves like an enterprise, not a chatbot.
 
 ---
 
+## How It Works
+
+You speak as the **Chief of Staff**. Every message is interpreted as a CoS directive — kick off, route, check on, brief. The harness then routes the work through the right executive agent, governance gate, and record store:
+
+```mermaid
+flowchart TD
+    U["You — Chief of Staff<br/>(directives, queries, coordination)"] --> CM["CLAUDE.md governance layer<br/>DAM · legal triggers · lifecycle gates"]
+    CM --> CMD["Slash commands<br/>/start-initiative, /budget-request, ..."]
+    CM --> AG["Executive agents<br/>CEO, CFO, GC, COO, ..."]
+    AG --> SK["Domain skills<br/>18 SKILL.md libraries"]
+    CMD --> AG
+    AG --> REC["Corporate records<br/>initiatives/ + registers/"]
+    HK["Governance hooks<br/>.claude/settings.json + .claude/hooks/"] -.->|"session banner, spend & comms reminders"| CM
+    AG --> EX["Exit state signal<br/>e.g. 'Budget approved. Financial controls confirmed.'"]
+    EX --> U
+```
+
+Four mechanisms carry the governance:
+
+1. **Agents** (`.claude/agents/`) — 17 executive personas with subagent frontmatter, each with explicit authority limits, hard constraints, and a required exit-state signal.
+2. **Commands** (`.claude/commands/`) — 17 workflows that encode the lifecycle: launch, gate, execute, validate, close.
+3. **Skills** (`.claude/skills/`) — 18 domain libraries (SOX, M&A, crisis, IR, ...) agents draw on for method.
+4. **Hooks** (`.claude/hooks/`) — session banner plus automatic governance reminders when files touch spend figures, external communications, board materials, or initiative records.
+
+State persists in `initiatives/` (one directory per initiative, 7 required documents) and `registers/` (initiative, risk, budget, research, decision-log) — the evidence trail the Four Pillars require.
+
+---
+
 ## The Agent Team
 
-15 specialized agents covering the full executive leadership structure:
+17 specialized agents covering the full executive leadership structure:
 
 | Agent | Role | Authority Level |
 |---|---|---|
@@ -33,8 +61,24 @@ The result is an AI system that behaves like an enterprise, not a chatbot.
 | **CRO** | Revenue strategy, sales, customer success | Revenue authority |
 | **CHRO** | Talent, compensation, organizational design | HR authority |
 | **IR** | Investor relations, SEC disclosure, capital markets | Disclosure gate |
+| **Risk Officer** | Enterprise risk scoring, risk register, Stage 1 clearance | Risk gate |
+| **BU Head** | Workstream execution, deliverables | Autonomous < $50K |
 | **Chief of Staff** | Initiative coordination, OKR tracking | Coordination only |
 | **Internal Audit** | Independent validation, controls testing | **Non-collapsible** |
+
+### Org Chart
+
+```mermaid
+flowchart TD
+    BOD["Board of Directors"] --> CEO
+    BOD -.->|"independent reporting line"| IA["Internal Audit<br/>(non-collapsible)"]
+    CEO --> CFO & COO & GC["General Counsel<br/>(non-collapsible)"] & CTO & CMO & CHRO & CRO["CRO<br/>(Revenue)"] & RO["Risk Officer"]
+    CEO --- CoS["Chief of Staff<br/>(user voice)"]
+    CTO --> CISO
+    CMO --> CC["Corp Comms"] & CCO["CCO<br/>(Creative)"]
+    CFO --> IR
+    COO --> BU["BU Heads"]
+```
 
 ### Two Non-Collapsible Roles
 
@@ -57,6 +101,20 @@ Every financial decision routes through a tiered approval structure:
 | Any unbudgeted capex | CFO + CEO regardless of amount |
 | Any M&A | Board + external legal counsel |
 
+```mermaid
+flowchart TD
+    S["Spend or commitment proposed"] --> MA{"M&A activity?"}
+    MA -->|yes| BRD["Board + external legal counsel"]
+    MA -->|no| UB{"Unbudgeted capex?"}
+    UB -->|yes| CFOCEO["CFO + CEO<br/>(regardless of amount)"]
+    UB -->|no| AMT{"Amount?"}
+    AMT -->|"< $50K"| BU["BU Head — autonomous"]
+    AMT -->|"$50K – $999K"| T2["COO + CFO co-sign"]
+    AMT -->|"$1M – $9.99M"| T3["CEO + CFO + GC"]
+    AMT -->|"≥ $10M"| BRD
+    S -.->|"contract > $250K, data changes,<br/>cross-border > $500K, filings, IP, ..."| GC["Automatic GC review<br/>(always, no exceptions)"]
+```
+
 ### Automatic Legal Review Triggers
 
 The following always route to GC — no exceptions, no overrides below Board level:
@@ -75,15 +133,51 @@ Any agent can halt all work for governance violations, legal exposure, unresolve
 
 ### Initiative Lifecycle
 
+```mermaid
+flowchart TD
+    S0["Stage 0 — Strategic Alignment<br/>CoS drafts brief · OKR mapping · CEO sponsor"] --> S1["Stage 1 — Governance Gate<br/>CFO budget · GC legal · Risk Officer scoring"]
+    S1 --> G1{"All three clear?"}
+    G1 -->|no| HALT1["HALT — remediate<br/>(stop-the-line if needed)"]
+    HALT1 --> S1
+    G1 -->|yes| S2["Stage 2 — Execution Planning<br/>COO plan · BU workstreams · CHRO/CMO/CTO impacts"]
+    S2 --> S3["Stage 3 — Execution<br/>BU Heads execute · COO + CFO monitor"]
+    S3 --> S4["Stage 4 — Independent Validation<br/>Internal Audit + GC (NON-COLLAPSIBLE)"]
+    S4 --> G4{"IA and GC<br/>both clear?"}
+    G4 -->|no| S3
+    G4 -->|yes| S5["Stage 5 — Executive Review<br/>CEO decides"]
+    S5 -->|return| S2
+    S5 -->|"approve (< Board threshold)"| DONE["Close via /end-initiative<br/>records archived, registers updated"]
+    S5 -->|escalate| S6["Stage 6 — Board / Stakeholder<br/>Board resolution · Corp Comms · IR"]
+    S6 --> DONE
 ```
-Stage 0  Strategic Alignment    Chief of Staff → Brief → OKR mapping → CEO sponsor
-Stage 1  Governance Gate        CFO + GC + Risk Officer must all clear
-Stage 2  Execution Planning     COO + BU Heads + CHRO + CMO + CTO
-Stage 3  Execution              BU Heads execute; COO + CFO monitor
-Stage 4  Independent Validation Internal Audit + GC (both must clear — non-collapsible)
-Stage 5  Executive Review       CEO approves, returns, or escalates to Board
-Stage 6  Board / Stakeholder    Board resolution + Corp Comms + IR (if material)
-```
+
+---
+
+## When to Use What
+
+| Situation | Do this |
+|---|---|
+| Have a rough idea, not sure it's worth pursuing | `/ideate` — CCO expands it into creative territories |
+| Ready to pursue something real | `/start-initiative` — creates the record, routes governance |
+| Need to spend money (≥ $50K, or anything unbudgeted) | `/budget-request` |
+| Contract, data change, filing, IP, or anything legal-shaped | `/legal-review` (automatic triggers route here anyway) |
+| Something feels risky | `/risk-assessment` — scored 2–10, escalates per DAM |
+| About to ask executives for sign-off | `/pre-approval` — 8 gates, catches gaps before consuming executive time |
+| Mid-initiative, want a health check | `/governance-check` |
+| Need facts from the outside world | `/research` (requires Apify setup) |
+| Something is on fire | `/crisis-response` — L1–L4 escalation |
+| Work is done | `/end-initiative` — IA sign-off, records archived |
+
+### Recurring Cadence
+
+| When | Activity | Owner |
+|---|---|---|
+| Weekly | Operating metrics review | COO |
+| Monthly | Financial close and P&L | CFO |
+| Quarterly | `/qbr` — strategy vs. actuals | CEO + C-suite |
+| Quarterly | `/board-report` — Board meeting package | Board + CEO + CFO |
+| Quarterly | `/earnings-prep` (if public) | CEO + CFO + IR |
+| Annually | `/strategic-review` | CEO + C-suite |
 
 ---
 
@@ -162,20 +256,20 @@ Dynamic actor discovery from Apify's full 23,000+ actor marketplace is intention
 3. The `.mcp.json` configuration is already included — Claude Code picks it up automatically
 4. Run `/mcp` to verify the server is connected
 
-See `.claude/SETUP.md` Step 5 for the full setup walkthrough and `.claude/skills/web-research/README.md` for the complete actor catalog, cost table, agent access controls, and legal boundaries.
+See `.claude/SETUP.md` Step 5 for the full setup walkthrough and `.claude/skills/web-research/SKILL.md` for the complete actor catalog, cost table, agent access controls, and legal boundaries.
 
 ---
 
 ## Skill Library
 
-17 underlying skills that agents draw on across workflows:
+18 underlying skills that agents draw on across workflows:
 
 - Financial Reporting
 - SOX Controls
 - Strategic Planning
 - Enterprise Risk & Audit
 - Corporate Communications
-- Legal Review
+- Legal Patterns (contracts, legal risk, opinions)
 - M&A
 - Investor Relations
 - Cross-Functional Coordination
@@ -229,32 +323,50 @@ Financial figures always include exact amounts, currency, time period, and sourc
 ├── CLAUDE.md                        # Core governance rules, DAM, legal triggers
 ├── AGENTS.md                        # Agent roster, org chart, interaction model
 ├── README.md                        # This file
+├── initiatives/                     # Per-initiative corporate records (INI-YYYY-###/)
+├── registers/                       # Initiative, risk, budget, research, decision registers
 ├── templates/
 │   ├── initiative-brief-template.md
 │   ├── risk-assessment-template.md
+│   ├── budget-authorization-template.md
+│   ├── legal-clearance-template.md
+│   ├── execution-plan-template.md
+│   ├── audit-evidence-package-template.md
 │   └── board-deck-template.md
 └── .claude/
     ├── SETUP.md                     # Configuration guide
     ├── AGENT_OUTPUT_GUIDE.md        # Output format standards
-    ├── agents/                      # 15 agent persona files
+    ├── settings.json                # Governance hooks wiring
+    ├── hooks/                       # SessionStart banner + governance reminder scripts
+    ├── agents/                      # 17 agent persona files (with subagent frontmatter)
     │   ├── ceo.md
     │   ├── cfo.md
     │   ├── coo.md
-    │   ├── clo.md                   # GC / General Counsel
+    │   ├── general-counsel.md       # GC / Chief Legal Officer
     │   ├── cto.md
     │   ├── ciso.md
     │   ├── cmo.md
     │   ├── cco.md                   # Chief Creative Officer
     │   ├── corp-comms.md
-    │   ├── cro.md
+    │   ├── cro.md                   # Chief Revenue Officer
+    │   ├── risk-officer.md          # Chief Risk Officer
     │   ├── chro.md
     │   ├── ir.md
+    │   ├── bu-head.md               # Business Unit Head
     │   ├── chief-of-staff.md
     │   ├── internal-audit.md
     │   └── board.md
-    ├── commands/                    # 16 slash commands
-    └── skills/                     # 18 domain skill libraries
+    ├── commands/                    # 17 slash commands
+    └── skills/                      # 18 domain skills (SKILL.md each)
 ```
+
+---
+
+## User Role
+
+**You operate as the Chief of Staff.** All inputs are interpreted as CoS directives — coordination, routing, briefing, synthesis. The harness treats your messages as coming from the executive team's connective tissue: you drive the initiative lifecycle, but you never make binding decisions. If you attempt one, the harness will redirect to the correct authority per the DAM.
+
+This is configured in `CLAUDE.md` under `## User Role` and can be changed there if a different operator role is preferred.
 
 ---
 
@@ -264,7 +376,7 @@ Financial figures always include exact amounts, currency, time period, and sourc
 
 **2. Calibrate the DAM** — Adjust the financial thresholds in `CLAUDE.md` to match your organization's actual approval levels.
 
-**3. Add industry regulations** — Open `.claude/skills/regulatory-compliance/README.md` and add your applicable frameworks (FINRA, HIPAA, FERC, ITAR, etc.).
+**3. Add industry regulations** — Open `.claude/skills/regulatory-compliance/SKILL.md` and add your applicable frameworks (FINRA, HIPAA, FERC, ITAR, etc.).
 
 **4. Populate agent context** — For each agent in `.claude/agents/`, add a Company Context section with current OKRs, active initiatives, known risks, and key stakeholder names.
 
